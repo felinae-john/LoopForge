@@ -356,6 +356,14 @@
     area.setAttribute('role', 'status');
     area.textContent = t('正在读取文件…','Reading the file…');
     parent.append(area);
+    const mediaURL = workspaceURL+'/file?media=1&path='+encodeURIComponent(path);
+    const name = path.split('/').pop() || 'download';
+    const download = document.createElement('a');
+    download.className = 'vscode-action vscode-media-download';
+    download.href = mediaURL+'&download=1';
+    download.download = name;
+    download.textContent = t('下载','Download');
+    download.setAttribute('aria-label', t('下载文件','Download file')+': '+name);
     const video = /\.(webm|mp4)$/i.test(path);
     const media = document.createElement(video ? 'video' : 'img');
     if (video) {
@@ -363,13 +371,13 @@
       media.playsInline = true;
       media.setAttribute('aria-label',path);
     } else media.alt = path;
-    const ready = () => area.replaceChildren(media);
+    const ready = () => area.replaceChildren(media, download);
     if (video) media.onloadedmetadata = ready;
     else media.onload = ready;
     media.onerror = () => {
       area.textContent = t('无法预览此文件。请检查文件格式和执行机版本，预览上限为 1 MiB。','Cannot preview this file. Check its format and runner version. The preview limit is 1 MiB.');
     };
-    media.src = workspaceURL+'/file?media=1&path='+encodeURIComponent(path);
+    media.src = mediaURL;
     return area;
   }
   let mediaArea;

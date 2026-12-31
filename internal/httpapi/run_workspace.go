@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -611,7 +612,16 @@ func serveWorkspaceMedia(c *gin.Context, path string, data []byte) {
 	}
 	// Serve byte ranges over the original bytes, including when gzip is offered.
 	c.Writer.Header().Del("Content-Encoding")
+	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Content-Type", kind)
+	if c.Query("download") == "1" {
+		name := filepath.Base(filepath.FromSlash(strings.ReplaceAll(path, "\\", "/")))
+		if cd := mime.FormatMediaType("attachment", map[string]string{"filename": name}); cd != "" {
+			c.Header("Content-Disposition", cd)
+		} else {
+			c.Header("Content-Disposition", "attachment")
+		}
+	}
 	http.ServeContent(c.Writer, c.Request, "", time.Time{}, bytes.NewReader(data))
 }
 

@@ -4,6 +4,7 @@ const vscode = require('vscode');
 
 const FileType = { Unknown: 0, File: 1, Directory: 2, SymbolicLink: 64 };
 const BASE_SCHEME = 'agentflow-base';
+const MEDIA_FILE = /\.(png|jpe?g|jpe|gif|webp|bmp|ico|avif|mp4|webm)$/i;
 
 function origin() {
   try { return self.location.origin; } catch (e) { return ''; }
@@ -18,6 +19,18 @@ async function fetchJSON(path) {
   if (!res.ok) throw vscode.FileSystemError.Unavailable(body.error || `HTTP ${res.status}`);
   if (body?.gitUnavailable && !body.available) throw vscode.FileSystemError.Unavailable(body.warning);
   return body;
+}
+
+async function fetchBinary(path) {
+  const signal = globalThis.AbortSignal?.timeout?.(18000);
+  const res = await fetch(`${origin()}${path}`, { credentials: 'same-origin', signal });
+  if (res.status === 401) throw vscode.FileSystemError.Unavailable(workspaceText('请先登录平台后再打开工作区','Sign in to open the workspace.'));
+  if (res.status === 404) throw vscode.FileSystemError.FileNotFound();
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw vscode.FileSystemError.Unavailable(body.error || `HTTP ${res.status}`);
+  }
+  return new Uint8Array(await res.arrayBuffer());
 }
 
 function uriQuery(uri) {
@@ -139,6 +152,10 @@ class AgentFlowFS {
     return fetchJSON(path);
   }
 
+  async _binary(path) {
+    return fetchBinary(path);
+  }
+
   async _entries() {
     if (this._tree) return this._tree;
     if (this._pending) return this._pending;
@@ -206,6 +223,9 @@ class AgentFlowFS {
     if (!path) throw vscode.FileSystemError.FileIsADirectory(uri);
     const ref = uriQuery(uri).get('ref');
     if (ref === 'empty') return new TextEncoder().encode('');
+    if (!ref && MEDIA_FILE.test(path)) {
+      return this._binary(`/api/runs/${encodeURIComponent(this.runId)}/workspace/file?media=1&path=${encodeURIComponent(path)}`);
+    }
     const q = ref ? `&ref=${encodeURIComponent(ref)}` : '';
     const file = await this._api(`/api/runs/${encodeURIComponent(this.runId)}/workspace/file?path=${encodeURIComponent(path)}${q}`);
     if(!ref && file.sha256)this._versions.set(path,file.sha256);
